@@ -144,6 +144,31 @@
       <span class="out" id="styleNote">Default rules for AI research papers: short, plain sentences; "we" and active voice; precise claims; consistent terms and notation; LaTeX reference conventions.</span></div>
   </fieldset>
 
+  <fieldset id="mcp">
+    <legend>Claude Duet connector (MCP, read only)</legend>
+    <label style="display:flex;gap:6px;align-items:center;font-size:12px"><input type="checkbox" id="mcpOn">
+      Let Claude (Claude Duet, claude.ai, Claude Desktop) read your Overleaf projects through this app</label>
+    <div class="note">Claude can list servers and projects, read files and the outline, search, see the file and selection open
+      in the editor, and compile to read the log. It cannot change anything. It works while Euphorbia is running.</div>
+    <label class="f">Connector URL (add it in Claude: Settings → Connectors → Add custom connector)</label>
+    <div class="row"><input id="mcpUrl" type="text" readonly spellcheck="false" placeholder="(off)">
+      <button type="button" id="mcpCopy">Copy</button></div>
+    <div class="note" id="mcpState"></div>
+    <div class="note">The URL contains a secret: anyone who has it can read your projects. <b>New URL</b> replaces the secret;
+      then update the connector in Claude. The quick tunnel's address changes each time the app starts, so update it then too,
+      or run your own named tunnel to this port and enter its address below.</div>
+    <label class="f" for="mcpCloudflared">cloudflared program (empty: look it up on PATH)</label>
+    <input id="mcpCloudflared" type="text" spellcheck="false" placeholder="cloudflared">
+    <div class="row" style="margin-top:6px">
+      <div style="flex:2"><label class="f" for="mcpPublic">Your own tunnel address (optional; then no quick tunnel is started)</label>
+        <input id="mcpPublic" type="text" spellcheck="false" placeholder="https://euphorbia.example.com"></div>
+      <div style="flex:0 0 90px"><label class="f" for="mcpPort">Local port</label>
+        <input id="mcpPort" type="text" spellcheck="false" placeholder="8770"></div>
+    </div>
+    <div class="tools"><button type="button" id="mcpApply">Apply</button><button type="button" id="mcpNew">New URL</button>
+      <span class="out" id="mcpLog"></span></div>
+  </fieldset>
+
   <div class="note" id="enc"></div>
   <div class="actions">
     <span class="spacer"></span>
@@ -316,6 +341,47 @@
     document.getElementById('style').value = window.__defaultStyle || '';
   });
   window.aiSettings.get().then(show);
+  // ---- Claude Duet connector (MCP): applied at once, apart from Save.
+  (() => {
+    const mcp = window.aiSettings.mcp;
+    const $ = (id) => document.getElementById(id);
+    let filled = false;
+    function showMcp(st) {
+      if (!st) return;
+      if (!filled) {
+        $('mcpOn').checked = st.enabled;
+        $('mcpCloudflared').value = st.cloudflared || '';
+        $('mcpPublic').value = st.publicUrl || '';
+        $('mcpPort').value = st.port || '';
+        filled = true;
+      }
+      $('mcpUrl').value = st.connectorUrl || '';
+      const state = $('mcpState');
+      state.className = 'note ' + (st.error ? 'err' : st.connectorUrl ? 'ok' : '');
+      state.textContent = st.error ? st.error
+        : !st.enabled ? 'Off.'
+        : st.starting ? 'Starting the tunnel…'
+        : st.connectorUrl ? `Running. Local address for Claude Desktop / Claude Code: ${st.localUrl}` : '';
+      $('mcpLog').textContent = st.log && st.log.length
+        ? 'Recent: ' + st.log.map((x) => `${new Date(x.at).toLocaleTimeString()} ${x.tool}${x.ok ? '' : ' (failed)'}`).join(', ') : '';
+    }
+    const formOf = () => ({ enabled: $('mcpOn').checked, cloudflared: $('mcpCloudflared').value, publicUrl: $('mcpPublic').value, port: $('mcpPort').value });
+    $('mcpApply').addEventListener('click', async () => showMcp(await mcp.save(formOf())));
+    $('mcpOn').addEventListener('change', async () => showMcp(await mcp.save(formOf())));
+    $('mcpNew').addEventListener('click', async () => {
+      if (confirm('Make a new connector URL? The old one stops working; update the connector in Claude.')) showMcp(await mcp.newToken());
+    });
+    $('mcpCopy').addEventListener('click', async () => {
+      const box = $('mcpUrl');
+      if (!box.value) return;
+      try { await navigator.clipboard.writeText(box.value); } catch { box.select(); document.execCommand('copy'); }
+      $('mcpCopy').textContent = 'Copied';
+      setTimeout(() => { $('mcpCopy').textContent = 'Copy'; }, 1200);
+    });
+    const poll = async () => { showMcp(await mcp.status()); };
+    poll();
+    setInterval(poll, 1500);
+  })();
 </script>
 </body>
 </html>

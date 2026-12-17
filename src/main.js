@@ -7,6 +7,7 @@ const updater = require('./updater');
 const projectCopy = require('./project-copy');
 const split = require('./split');
 const ai = require('./ai');
+const mcp = require('./mcp');
 
 // ---------------------------------------------------------------- config ---
 //
@@ -768,6 +769,12 @@ if (!app.requestSingleInstanceLock()) {
       isServerUrl,
     });
 
+    mcp.init({
+      getConfig: () => config,
+      saveConfig,
+      getMainWindow: () => mainWindow,
+    });
+
     split.init({
       getMainWindow: () => mainWindow,
       attachCommonHandlers,
@@ -785,6 +792,10 @@ if (!app.requestSingleInstanceLock()) {
     if (config.current) createMainWindow();
     else showSetup();
     updater.init();
+  });
+
+  app.on('before-quit', () => {
+    mcp.stop();
   });
 
   // macOS keeps the app running with no windows; the Dock icon opens one again.

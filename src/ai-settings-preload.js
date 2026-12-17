@@ -8,4 +8,9 @@ contextBridge.exposeInMainWorld('aiSettings', {
   test: (form, provider) => ipcRenderer.invoke('ai-settings:test', form, provider),
   models: (form, provider) => ipcRenderer.invoke('ai-settings:models', form, provider),
   close: () => ipcRenderer.invoke('ai-settings:close'),
+  mcp: {
+    status: () => ipcRenderer.invoke('mcp:status'),
+    save: (form) => ipcRenderer.invoke('mcp:save', form),
+    newToken: () => ipcRenderer.invoke('mcp:new-token'),
+  },
 });

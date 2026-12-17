@@ -103,6 +103,25 @@ Sonnet (medium), Opus (hard), from the Connector when it has that model, else th
 Claude API. AI Settings → Auto mode shows which models it will use. Easy
 questions cost nothing.
 
+## Claude connector (MCP)
+
+**File → AI Settings… → Claude Duet connector** lets Claude (Claude Duet,
+claude.ai, Claude Desktop, Claude Code) read your Overleaf projects through the
+app. It is read only: list servers and projects, the project outline, read and
+search files, the file and selection open in the editor, and the compile log.
+
+1. Install [cloudflared](https://developers.cloudflare.com/cloudflare-one/connections/connect-networks/downloads/)
+   (or give its path in the settings).
+2. Turn the connector on and copy the **Connector URL**.
+3. In Claude: **Settings → Connectors → Add custom connector**, paste the URL.
+
+The app serves MCP on `127.0.0.1` only; a Cloudflare quick tunnel gives it a
+public https address, which changes each time the app starts (update the
+connector then, or run your own named tunnel to the port and enter its
+address). The URL contains a secret: anyone with it can read your projects.
+**New URL** replaces the secret. Claude Desktop and Claude Code on the same
+computer can use the local address shown under the URL.
+
 ## Development
 
     npm install
