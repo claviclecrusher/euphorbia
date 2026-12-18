@@ -1,7 +1,8 @@
 'use strict';
 
-const { app, dialog, shell, BrowserWindow } = require('electron');
+const { app, shell, BrowserWindow } = require('electron');
 const { autoUpdater } = require('electron-updater');
+const { notify } = require('./notify');
 
 const RELEASES_URL = 'https://github.com/claviclecrusher/euphorbia/releases/latest';
 
@@ -14,18 +15,14 @@ function canSelfUpdate() {
 }
 
 // File > Check for Updates: download, install and restart without asking.
-// The check at startup downloads in the background and asks before restarting.
+// The check at startup downloads in the background and offers a restart in a
+// notification at the bottom right (no dialog: work goes on meanwhile).
 let manualCheck = false;
 let installWhenReady = false;
 let downloaded = null; // info of an update already downloaded
-let promptOpen = false;
 
-const parentWindow = () => BrowserWindow.getFocusedWindow() || BrowserWindow.getAllWindows()[0];
-
-function show(options) {
-  const win = parentWindow();
-  return win ? dialog.showMessageBox(win, options) : dialog.showMessageBox(options);
-}
+// One update notice at a time: a newer one replaces it.
+const show = (opts) => notify({ key: 'update', ...opts });
 
 // Download progress on the taskbar / dock icon instead of a dialog.
 function progress(value) {
@@ -51,7 +48,7 @@ function init() {
   autoUpdater.autoInstallOnAppQuit = true;
   autoUpdater.logger = console;
 
-  autoUpdater.on('update-available', async (info) => {
+  autoUpdater.on('update-available', (info) => {
     if (autoUpdater.autoDownload) {
       if (manualCheck) {
         manualCheck = false;
@@ -61,18 +58,12 @@ function init() {
       return;
     }
     manualCheck = false;
-    if (promptOpen) return;
-    promptOpen = true;
-    const { response } = await show({
-      type: 'info',
-      message: `Version ${info.version} is available. (You have ${app.getVersion()}.)`,
-      detail: 'This kind of install cannot update itself. Download the new version from the releases page.',
-      buttons: ['Open Download Page', 'Later'],
-      defaultId: 0,
-      cancelId: 1,
+    show({
+      title: `Version ${info.version} is available`,
+      text: `You have ${app.getVersion()}. This kind of install cannot update itself: download the new version from the releases page.`,
+      actions: ['Open Download Page', 'Later'],
+      onAction: (i) => i === 0 && shell.openExternal(RELEASES_URL),
     });
-    promptOpen = false;
-    if (response === 0) shell.openExternal(RELEASES_URL);
   });
 
   autoUpdater.on('download-progress', (p) => {
@@ -84,24 +75,18 @@ function init() {
     installWhenReady = false;
     progress(-1);
     manualCheck = false;
-    show({ type: 'info', message: `You are up to date. (v${app.getVersion()})` });
+    show({ text: `You are up to date (v${app.getVersion()}).` });
   });
 
-  autoUpdater.on('update-downloaded', async (info) => {
+  autoUpdater.on('update-downloaded', (info) => {
     downloaded = info;
     if (installWhenReady) return installNow();
-    if (promptOpen) return;
-    promptOpen = true;
-    const { response } = await show({
-      type: 'info',
-      message: `Version ${info.version} is ready to install.`,
-      detail: 'Restart now to apply it, or choose Later to apply it when you quit the app (or use File > Check for Updates).',
-      buttons: ['Restart Now', 'Later'],
-      defaultId: 0,
-      cancelId: 1,
+    show({
+      title: `Version ${info.version} is ready to install`,
+      text: 'Restart now to apply it, or it is applied when you quit the app.',
+      actions: ['Restart Now', 'Later'],
+      onAction: (i) => i === 0 && installNow(),
     });
-    promptOpen = false;
-    if (response === 0) installNow();
   });
 
   autoUpdater.on('error', (err) => {
@@ -110,11 +95,7 @@ function init() {
     installWhenReady = false;
     if (!manualCheck) return;
     manualCheck = false;
-    show({
-      type: 'error',
-      message: 'Could not check for updates.',
-      detail: String((err && err.message) || err).slice(0, 500),
-    });
+    show({ kind: 'error', title: 'Could not check for updates', text: String((err && err.message) || err).slice(0, 300) });
   });
 
   check(false);
@@ -122,7 +103,7 @@ function init() {
 
 function check(manual) {
   if (!app.isPackaged) {
-    if (manual) show({ type: 'info', message: 'Updates are not checked in development mode.' });
+    if (manual) show({ text: 'Updates are not checked in development mode.' });
     return;
   }
   // Already downloaded in the background: install it right away.

@@ -437,6 +437,54 @@
     return e;
   };
 
+  // A speech bubble under `anchor` asking for a choice, instead of a dialog:
+  // the rest of the page keeps working, and a click elsewhere or Escape
+  // closes it as "no". buttons: [{ label, primary, onClick }].
+  let bubbleEl = null;
+  function closeBubble() {
+    if (!bubbleEl) return;
+    bubbleEl.__cleanup();
+    bubbleEl.remove();
+    bubbleEl = null;
+  }
+  function bubble(anchor, text, buttons) {
+    closeBubble();
+    const b = el('div', 'ol-chat-bubble');
+    b.appendChild(el('div', 'ol-chat-bubble-text', text));
+    const row = el('div', 'ol-chat-bubble-actions');
+    for (const spec of buttons) {
+      const btn = el('button', spec.primary ? 'primary' : '', spec.label);
+      btn.type = 'button';
+      btn.addEventListener('click', () => {
+        closeBubble();
+        if (spec.onClick) spec.onClick();
+      });
+      row.appendChild(btn);
+    }
+    b.appendChild(row);
+    document.body.appendChild(b);
+    const r = anchor.getBoundingClientRect();
+    const w = b.offsetWidth;
+    b.style.left = `${Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2))}px`;
+    b.style.top = `${r.bottom + 8}px`;
+    b.style.setProperty('--arrow', `${Math.max(12, Math.min(w - 12, r.left + r.width / 2 - b.getBoundingClientRect().left))}px`);
+    const outside = (e) => {
+      if (!b.contains(e.target)) closeBubble();
+    };
+    const esc = (e) => {
+      if (e.key === 'Escape') closeBubble();
+    };
+    setTimeout(() => window.addEventListener('mousedown', outside, true), 0);
+    window.addEventListener('keydown', esc, true);
+    b.__cleanup = () => {
+      window.removeEventListener('mousedown', outside, true);
+      window.removeEventListener('keydown', esc, true);
+    };
+    bubbleEl = b;
+    const first = row.querySelector('button.primary') || row.querySelector('button');
+    if (first) first.focus();
+  }
+
   const panel = el('div', 'ol-chat');
   const handle = el('div', 'ol-chat-handle');
   const header = el('div', 'ol-chat-header');
@@ -464,25 +512,26 @@
       choiceId: next,
       historyChars: messages.reduce((n, m) => n + String(m.content || '').length, 0),
     });
-    if (info && info.paid) {
-      const tokens = info.tokens >= 1000 ? `${Math.round(info.tokens / 1000)}k` : String(info.tokens);
-      const cost = info.cost != null ? `, about $${info.cost < 0.01 ? '0.01 or less' : info.cost.toFixed(2)}` : '';
-      const ok = window.confirm(
-        `Switch to ${info.label}?\n\nThis conversation already has messages. A new model has no cache for them yet, ` +
-        `so your next message re-reads the instructions, the project index and the conversation in full ` +
-        `(about ${tokens} tokens${cost}). Later messages are cheaper again.\n\n` +
-        `To avoid this, start a new chat (+) with the new model.`
-      );
-      if (!ok) {
-        model.value = prev;
-        return;
-      }
-    }
-    modelValue = next;
-    // Let the regular handlers see the confirmed switch.
-    confirmingSwitch = true;
-    model.dispatchEvent(new Event('change'));
-    confirmingSwitch = false;
+    const apply = () => {
+      model.value = next;
+      modelValue = next;
+      // Let the regular handlers see the confirmed switch.
+      confirmingSwitch = true;
+      model.dispatchEvent(new Event('change'));
+      confirmingSwitch = false;
+    };
+    if (!(info && info.paid)) return apply();
+    // Keep the old model until the bubble is answered.
+    model.value = prev;
+    const tokens = info.tokens >= 1000 ? `${Math.round(info.tokens / 1000)}k` : String(info.tokens);
+    const cost = info.cost != null ? `, about $${info.cost < 0.01 ? '0.01 or less' : info.cost.toFixed(2)}` : '';
+    bubble(
+      model,
+      `Switch to ${info.label}? A new model has no cache for this conversation yet, so your next message re-reads ` +
+        `the instructions, the project index and the conversation in full (about ${tokens} tokens${cost}). ` +
+        `A new chat (+) with the new model avoids this.`,
+      [{ label: 'Switch', primary: true, onClick: apply }, { label: 'Keep current' }]
+    );
   }, true);
   const reindex = el('button', 'ol-chat-icon', '↻');
   reindex.title = 'Re-read the project now';
@@ -753,12 +802,20 @@
       del.type = 'button';
       del.title = 'Delete this conversation';
       del.addEventListener('click', () => {
-        if (!window.confirm(`Delete "${c.title || 'Untitled'}"?`)) return;
-        convs = convs.filter((x) => x !== c);
-        if (currentId === c.id) openConv(null);
-        showingList = true;
-        save();
-        render();
+        bubble(del, `Delete "${c.title || 'Untitled'}"?`, [
+          {
+            label: 'Delete',
+            primary: true,
+            onClick: () => {
+              convs = convs.filter((x) => x !== c);
+              if (currentId === c.id) openConv(null);
+              showingList = true;
+              save();
+              render();
+            },
+          },
+          { label: 'Cancel' },
+        ]);
       });
       row.append(open, del);
       list.appendChild(row);
@@ -1451,6 +1508,14 @@
     .ol-ai-rail-tab { display: flex; align-items: center; justify-content: center; border: 0; background: none; color: inherit; }
     .ide-rail.ol-ai-on-rail .ide-rail-tab-link.active:not(.ol-ai-rail-tab) { background: transparent !important; }
     .ide-rail.ol-ai-on-rail .ide-rail-tab-link.active:not(.ol-ai-rail-tab)::before { display: none !important; }
+    .ol-chat-bubble { position: fixed; z-index: 2147483001; max-width: 300px; box-sizing: border-box; padding: 10px 12px;
+      background: #fff; color: #1b222c; border: 1px solid #c9ced6; border-radius: 8px; box-shadow: 0 6px 18px rgba(0,0,0,.25);
+      font: 12px/1.45 system-ui, "Segoe UI", sans-serif; }
+    .ol-chat-bubble::before { content: ''; position: absolute; top: -6px; left: calc(var(--arrow, 50%) - 6px); width: 10px; height: 10px;
+      background: #fff; border-left: 1px solid #c9ced6; border-top: 1px solid #c9ced6; transform: rotate(45deg); }
+    .ol-chat-bubble-actions { display: flex; gap: 6px; margin-top: 8px; justify-content: flex-end; }
+    .ol-chat-bubble-actions button { border: 0; border-radius: 14px; padding: 4px 12px; font-size: 12px; cursor: pointer; background: #e4e7eb; color: #1b222c; }
+    .ol-chat-bubble-actions button.primary { background: #098842; color: #fff; }
     .ol-chat-host { display: flex !important; flex-direction: column; }
     .ol-chat-host > .ol-chat-group { flex: 1 1 auto; min-height: 80px; }
     .ol-chat { flex: 0 0 auto; display: flex; flex-direction: column; min-height: 0;

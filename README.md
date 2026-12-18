@@ -49,6 +49,10 @@ On Ubuntu 24.04+ the AppImage needs `libfuse2` and may need `--no-sandbox`.
 - **Edits with diff** (`Ctrl+Shift+K`) — edit a copy of some lines next to the
   original, then **Accept** or **Reject**; shows who and when.
 - **Window theme** — **View → Window Theme**: System, Light or Dark.
+- **Notifications** — updates, project copies and editor messages appear at the
+  bottom right and do not stop your work (at most three at a time; the rest wait).
+  Questions in the AI Assistant (switching to a paid model, deleting a
+  conversation) appear as a bubble next to the button.
 - **Updates** — checked at startup; **File → Check for Updates…** downloads,
   installs and restarts.
 

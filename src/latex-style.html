@@ -23,6 +23,10 @@
   .actions .spacer { flex: 1; }
   button.act { padding: 6px 13px; font-size: 12px; border: 0; border-radius: 16px; cursor: pointer; background: #e4e7eb; color: #1b222c; }
   #msg { font-size: 12px; color: #098842; }
+  #ask { font-size: 12px; color: #1b222c; display: inline-flex; gap: 6px; align-items: center; }
+  #ask[hidden] { display: none; }
+  #ask button { width: 28px; height: 28px; border: 0; border-radius: 50%; cursor: pointer; font-size: 15px; font-weight: 700; color: #fff; }
+  #ask .yes { background: #098842; } #ask .no { background: #d13c3c; }
 </style>
 </head>
 <body>
@@ -32,6 +36,8 @@
   <div class="box" id="box"></div>
   <div class="actions">
     <button class="act" type="button" id="reset">Reset to AI Settings defaults</button>
+    <span id="ask" hidden>Replace this project&rsquo;s style with the AI Settings defaults?
+      <button class="yes" type="button" id="yes" title="Reset">&#10003;</button><button class="no" type="button" id="no" title="Keep the current style">&#10007;</button></span>
     <span id="msg"></span>
     <span class="spacer"></span>
     <button class="act" type="button" id="close">Close</button>
@@ -99,8 +105,15 @@
     timer = setTimeout(() => { m.textContent = ''; }, 1500);
   }
 
-  document.getElementById('reset').addEventListener('click', async () => {
-    if (!confirm('Replace this project\u2019s LaTeX style with the defaults from AI Settings?')) return;
+  // Reset asks next to the button (✓ resets, ✗ or closing the window keeps the style).
+  const ask = (on) => {
+    document.getElementById('reset').hidden = on;
+    document.getElementById('ask').hidden = !on;
+  };
+  document.getElementById('reset').addEventListener('click', () => ask(true));
+  document.getElementById('no').addEventListener('click', () => ask(false));
+  document.getElementById('yes').addEventListener('click', async () => {
+    ask(false);
     view = await api.reset();
     flash('Reset to the AI Settings defaults.');
     render();
