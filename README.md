@@ -92,6 +92,14 @@ is loaded when you open a project.
   the errors and warnings (ask it about errors or a broken PDF).
 - A **writing style** for research papers is applied to text the AI writes
   (editable in AI Settings). **Claude effort** defaults to low.
+- **LaTeX style** (Σ in the AI Assistant header): per project, how the AI writes
+  math — display math (`equation`, `equation*`, `\[ \]`, `$$ $$`), multi-line
+  math, inline math, equation references, bold symbols, label prefix, labels on
+  new equations and the conditional bar (`|`, `\mid`, `;`). Each item can
+  *follow the document* (the form the project uses most). A project starts with
+  a copy of the defaults in AI Settings; **Reset to AI Settings defaults** copies
+  them again. A chat edit that adds math in another form is refused and the AI
+  rewrites it; for `Ctrl+K` a warning lists what does not follow.
 - The label next to the model menu estimates this month's spending from this
   app's own usage.
 - Optional in AI Settings: a *summary model* (summarizes the project for the

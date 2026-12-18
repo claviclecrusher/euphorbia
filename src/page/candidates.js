@@ -1113,6 +1113,7 @@
         before: doc.sliceString(doc.line(Math.max(1, first.number - 20)).from, first.from),
         after: doc.sliceString(last.to, doc.line(Math.min(doc.lines, last.number + 20)).to),
         fileName: currentFileName(),
+        projectId: reviewProject,
       });
       if (aiPrompt !== box) return; // cancelled meanwhile
       if (!res || !res.ok) {
@@ -1128,6 +1129,7 @@
       }
       closeAiPrompt();
       applyAiResult(view, first.from, original, res.text, res.by);
+      if (res.styleWarnings && res.styleWarnings.length) styleToast(res.styleWarnings);
     };
     input.addEventListener('keydown', (e) => {
       e.stopPropagation();
@@ -1139,6 +1141,32 @@
     aiPrompt = box;
     aiPrompt.__view = view;
     input.focus();
+  }
+
+  // The Ctrl+K answer adds math in forms the project's LaTeX style does not
+  // use. The edit is inserted anyway (it is a suggestion to accept or reject).
+  function styleToast(warnings) {
+    const old = document.querySelector('.ol-style-toast');
+    if (old) old.remove();
+    const t = document.createElement('div');
+    t.className = 'ol-style-toast';
+    t.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:10000;max-width:420px;background:#fff8e6;color:#5c3b00;' +
+      'border:1px solid #e0b252;border-radius:8px;padding:10px 30px 10px 12px;font:12px/1.45 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.18)';
+    const head = document.createElement('b');
+    head.textContent = 'The suggestion does not follow this project\u2019s LaTeX style:';
+    t.appendChild(head);
+    for (const w of warnings) {
+      const line = document.createElement('div');
+      line.textContent = '\u2022 ' + w;
+      t.appendChild(line);
+    }
+    const x = document.createElement('button');
+    x.textContent = '\u00d7';
+    x.style.cssText = 'position:absolute;top:4px;right:6px;border:0;background:none;font-size:16px;cursor:pointer;color:#5c3b00';
+    x.addEventListener('click', () => t.remove());
+    t.appendChild(x);
+    document.body.appendChild(t);
+    setTimeout(() => t.remove(), 15000);
   }
 
   function addSettingsLink(status) {

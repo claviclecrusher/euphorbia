@@ -16,6 +16,7 @@ const OpenAI = require('openai');
 const projectIndex = require('./project-index');
 const usage = require('./usage');
 const { DEFAULT_STYLE } = require('./writing-style');
+const latexStyle = require('./latex-style');
 
 const PROVIDERS = ['claude', 'openai', 'local', 'connector'];
 // Connections that cost nothing per token (a local server; connector runs on a subscription).
@@ -50,10 +51,12 @@ function styleRules() {
   return s.styleEnabled ? s.style : '';
 }
 
-function editPrompt() {
+// `latex`: the LaTeX style lines for the project (latexStyle.rules), or ''.
+function editPrompt(latex = '') {
   const rules = styleRules();
-  if (!rules) return EDIT_PROMPT;
-  return `${EDIT_PROMPT}
+  const base = latex ? `${EDIT_PROMPT}\n\n${latex}` : EDIT_PROMPT;
+  if (!rules) return base;
+  return `${base}
 
 Writing rules for the replacement text. Apply them to the sentences you write. When the
 instruction asks only for a narrow change (for example "fix the grammar" or "translate"), make
@@ -62,10 +65,11 @@ do not change LaTeX commands, math, labels or citations.
 ${rules}`;
 }
 
-function chatPrompt() {
+function chatPrompt(latex = '') {
   const rules = styleRules();
-  if (!rules) return CHAT_PROMPT;
-  return `${CHAT_PROMPT}
+  const base = latex ? `${CHAT_PROMPT}\n\n${latex}` : CHAT_PROMPT;
+  if (!rules) return base;
+  return `${base}
 
 Writing rules for text you put into the paper with propose_edit (not for your chat replies).
 Apply them to the sentences you write; when the user asks only for a narrow change, make that
@@ -173,6 +177,7 @@ function settings() {
   out.translateModel = typeof s.translateModel === 'string' ? s.translateModel : '';
   out.translateTo = typeof s.translateTo === 'string' && s.translateTo.trim() ? s.translateTo.trim() : 'Korean';
   out.style = typeof s.style === 'string' && s.style.trim() ? s.style : DEFAULT_STYLE;
+  out.latexStyle = latexStyle.clean(s.latexStyle);
   out.embedding = s.embedding && typeof s.embedding === 'object'
     ? { provider: String(s.embedding.provider || ''), model: String(s.embedding.model || '') }
     : { provider: '', model: '' };
@@ -210,12 +215,44 @@ function publicSettings() {
   const out = {
     encrypted: safeStorage.isEncryptionAvailable(), summary: s.summary, tokenLimit: s.tokenLimit, embedding: s.embedding, choices: choices(s),
     styleEnabled: s.styleEnabled, style: s.style, defaultStyle: DEFAULT_STYLE, effort: s.effort,
+    latexStyle: s.latexStyle, latexItems: latexStyle.describe(), latexDefaults: latexStyle.DEFAULTS,
     auto: autoStatus(s), openalexKey: s.openalexKey, grammar: s.grammar, translateModel: s.translateModel, translateTo: s.translateTo,
   };
   for (const p of PROVIDERS) {
     out[p] = { models: s[p].models, hasKey: !!openKey(s[p].key), ...(HAS_URL.has(p) ? { baseURL: s[p].baseURL } : {}) };
   }
   return out;
+}
+
+// ----------------------------------------------------------- LaTeX style ---
+//
+// Each project has its own LaTeX style values (config.ai.latexStyleProjects,
+// keyed by server and project id). They are a copy of the defaults in AI
+// Settings made the first time the project is opened; later changes to the
+// defaults reach a project only when it is reset to them.
+
+const projectKey = (serverUrl, projectId) => `${serverUrl}|${projectId}`;
+
+function projectStyleValues(serverUrl, projectId) {
+  const all = (ctx.getConfig().ai || {}).latexStyleProjects || {};
+  const k = projectKey(serverUrl, projectId);
+  if (all[k]) return latexStyle.clean(all[k]);
+  return saveProjectStyle(serverUrl, projectId, settings().latexStyle);
+}
+
+function saveProjectStyle(serverUrl, projectId, values) {
+  const ai = ctx.getConfig().ai || {};
+  const v = latexStyle.clean(values);
+  ctx.saveConfig({ ai: { ...ai, latexStyleProjects: { ...(ai.latexStyleProjects || {}), [projectKey(serverUrl, projectId)]: v } } });
+  return v;
+}
+
+// The style in force for a project: its values, with "follow the document"
+// read from the project's copy (or from `fallbackText` when there is none yet).
+function projectLatex(serverUrl, projectId, files, fallbackText = '') {
+  const list = files && files.length ? files : projectIndex.stateFor(serverUrl, projectId).files;
+  const text = list.length ? list.filter((f) => /\.(tex|sty|cls|ltx)$/i.test(f.path)).map((f) => f.text).join('\n') : fallbackText;
+  return latexStyle.resolve(projectStyleValues(serverUrl, projectId), text);
 }
 
 // `form`: { claude: { models, key?, clearKey? }, openai: {...}, local: { models, baseURL, key?, clearKey? } }.
@@ -237,6 +274,7 @@ function applyForm(form) {
     // The default is stored as '' so that later improvements to it reach the user.
     next.style = st.trim() === DEFAULT_STYLE.trim() ? '' : st;
   }
+  if (form && form.latexStyle && typeof form.latexStyle === 'object') next.latexStyle = latexStyle.clean(form.latexStyle);
   if (form && form.embedding && typeof form.embedding === 'object') {
     const prov = ['openai', 'local'].includes(form.embedding.provider) ? form.embedding.provider : '';
     next.embedding = { provider: prov, model: prov ? str(form.embedding.model, 200) : '' };
@@ -422,15 +460,21 @@ async function complete(pick, system, messages, signal) {
 
 const running = new Map(); // key -> AbortController
 
-async function runEdit(request, choiceId, key) {
+// `latex`: the project's LaTeX style in force (latexStyle.resolve), or null.
+// Its rules are sent only when the request involves math; the answer is
+// checked against them either way and the page shows what does not follow.
+async function runEdit(request, choiceId, key, latex = null) {
   const controller = new AbortController();
   running.set(key, controller);
   try {
     const pick = resolve(choiceId, 'edit');
-    const result = await complete(pick, editPrompt(), [{ role: 'user', content: editMessage(request) }], controller.signal);
+    const math = latex && latexStyle.involvesMath(request.instruction, request.selection);
+    const system = editPrompt(math ? latexStyle.rules(latex) : '');
+    const result = await complete(pick, system, [{ role: 'user', content: editMessage(request) }], controller.signal);
     const text = cleanOutput(result.text);
     if (!text.trim()) throw new Error('The model returned an empty answer.');
-    return { ok: true, text, by: `AI (${pick.model})` };
+    const styleWarnings = latex ? latexStyle.violations(latex, request.selection, text) : [];
+    return { ok: true, text, by: `AI (${pick.model})`, styleWarnings };
   } catch (err) {
     return { ok: false, error: friendly(err) };
   } finally {
@@ -665,6 +709,8 @@ async function runTool(ws, tools, defs, name, input, out) {
   const bad = checkInput(def, input);
   if (bad) return { ok: false, text: `Invalid input: ${bad}` };
   if (name === 'propose_edit') {
+    const bad = ws.latexStyle ? latexStyle.violations(ws.latexStyle, input.find, input.replace) : [];
+    if (bad.length) return { ok: false, text: `Edit rejected: the new text does not follow the project's LaTeX style. ${bad.join(' ')} Propose the edit again in that form.` };
     const r = ws.checkEdit(input);
     if (!r.ok) return { ok: false, text: `Edit rejected: ${r.error}` };
     out.proposals.push({ file: r.file, find: input.find, replace: input.replace });
@@ -1323,7 +1369,8 @@ async function runChat(sender, req) {
       if (!r) return `No referenced project ${input.project}. Referenced: ${refs.map((x) => `${x.id} (${x.name})`).join(', ') || 'none'}`;
       return fn(r.ws, input);
     };
-    const prompt = chatPrompt();
+    ws.latexStyle = projectLatex(ctx.getConfig().current, req.projectId, p.files);
+    const prompt = chatPrompt(latexStyle.rules(ws.latexStyle));
     const tools = {
       ...ws.tools,
       read_compile_log: () => projectIndex.compileLog(p).catch((err) => `Could not compile: ${err.message}`),
@@ -1412,6 +1459,50 @@ function showSettings() {
 }
 
 const fromSettings = (event) => settingsWindow && event.sender === settingsWindow.webContents;
+
+// One LaTeX style window per project: webContents id -> { win, serverUrl, projectId, name }.
+const styleWindows = new Map();
+
+function showLatexStyle(serverUrl, projectId, name) {
+  for (const w of styleWindows.values()) {
+    if (w.serverUrl === serverUrl && w.projectId === projectId) {
+      w.win.focus();
+      return;
+    }
+  }
+  const parent = ctx.getMainWindow();
+  const win = new BrowserWindow({
+    icon: process.platform === 'win32' ? undefined : require('path').join(__dirname, 'icon-small.png'),
+    width: 560,
+    height: 760,
+    minHeight: 400,
+    minimizable: false,
+    maximizable: false,
+    parent: parent || undefined,
+    title: 'LaTeX Style for This Project',
+    autoHideMenuBar: true,
+    webPreferences: { contextIsolation: true, nodeIntegration: false, sandbox: true, preload: path.join(__dirname, 'ai-settings-preload.js') },
+  });
+  win.setMenuBarVisibility(false);
+  const id = win.webContents.id;
+  styleWindows.set(id, { win, serverUrl, projectId, name });
+  win.loadFile(path.join(__dirname, 'latex-style.html'));
+  win.on('closed', () => styleWindows.delete(id));
+}
+
+const styleWindowOf = (event) => styleWindows.get(event.sender.id) || null;
+
+function projectStyleView(w) {
+  const p = projectIndex.stateFor(w.serverUrl, w.projectId);
+  const text = p.files.filter((f) => /\.(tex|sty|cls|ltx)$/i.test(f.path)).map((f) => f.text).join('\n');
+  return {
+    name: w.name,
+    items: latexStyle.describe(),
+    values: projectStyleValues(w.serverUrl, w.projectId),
+    defaults: settings().latexStyle,
+    detected: p.files.length ? latexStyle.detect(text) : null,
+  };
+}
 const fromServer = (event) => ctx.isServerUrl(event.senderFrame ? event.senderFrame.url : '');
 
 function init(context) {
@@ -1458,6 +1549,38 @@ function init(context) {
 
   ipcMain.handle('ai-settings:close', (event) => {
     if (fromSettings(event)) settingsWindow.close();
+  });
+
+  // ---- LaTeX style window (one project)
+
+  ipcMain.handle('latex-style:get', (event) => {
+    const w = styleWindowOf(event);
+    return w ? projectStyleView(w) : null;
+  });
+
+  ipcMain.handle('latex-style:save', (event, values) => {
+    const w = styleWindowOf(event);
+    if (!w) return null;
+    saveProjectStyle(w.serverUrl, w.projectId, values);
+    return projectStyleView(w);
+  });
+
+  // Back to the defaults in AI Settings.
+  ipcMain.handle('latex-style:reset', (event) => {
+    const w = styleWindowOf(event);
+    if (!w) return null;
+    saveProjectStyle(w.serverUrl, w.projectId, settings().latexStyle);
+    return projectStyleView(w);
+  });
+
+  ipcMain.handle('latex-style:close', (event) => {
+    const w = styleWindowOf(event);
+    if (w) w.win.close();
+  });
+
+  ipcMain.on('ai:open-latex-style', (event, projectId, name) => {
+    if (!fromServer(event) || !/^[0-9a-f]{24}$/.test(String(projectId))) return;
+    showLatexStyle(ctx.getConfig().current, String(projectId), str(name, 200));
   });
 
   // ---- from the editor
@@ -1622,7 +1745,10 @@ Reply with JSON only: {"errors": [{"n": 0, "wrong": "the exact wrong words copie
         fileName: str(r.fileName, 200),
       },
       str(r.choiceId, 300),
-      `edit:${event.sender.id}`
+      `edit:${event.sender.id}`,
+      /^[0-9a-f]{24}$/.test(String(r.projectId))
+        ? projectLatex(ctx.getConfig().current, String(r.projectId), null, `${r.before || ''}\n${selection}\n${r.after || ''}`)
+        : null
     );
   });
 
@@ -1692,6 +1818,7 @@ Reply with JSON only: {"errors": [{"n": 0, "wrong": "the exact wrong words copie
   ipcMain.on('ai:project-open', (event, projectId) => {
     if (!fromServer(event) || !/^[0-9a-f]{24}$/.test(String(projectId))) return;
     warmLocal();
+    projectStyleValues(ctx.getConfig().current, String(projectId));
     runIndexJob(String(projectId), event.sender);
   });
 
