@@ -7,6 +7,7 @@ const updater = require('./updater');
 const projectCopy = require('./project-copy');
 const split = require('./split');
 const ai = require('./ai');
+const notify = require('./notify');
 
 // ---------------------------------------------------------------- config ---
 //
@@ -551,7 +552,7 @@ ipcMain.handle('servers:save', async (event, items) => {
 // -------------------------------------------------------------------- ipc ---
 
 // Scripts the page preload injects before the page's own scripts run.
-const EARLY_PAGE_SCRIPT = ['candidates.js', 'shortcut-help.js', 'editor-tabs.js', 'ai-chat.js', 'grammar.js', 'identifier.js', 'translate.js']
+const EARLY_PAGE_SCRIPT = ['notify.js', 'candidates.js', 'shortcut-help.js', 'editor-tabs.js', 'ai-chat.js', 'grammar.js', 'identifier.js', 'translate.js']
   .map((f) => fs.readFileSync(path.join(__dirname, 'page', f), 'utf8'))
   .join('\n;\n');
 
@@ -760,6 +761,8 @@ if (!app.requestSingleInstanceLock()) {
     session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
       callback(permission === 'clipboard-read' || permission === 'clipboard-sanitized-write');
     });
+
+    notify.init({ getMainWindow: () => mainWindow, isServerUrl });
 
     ai.init({
       getConfig: () => config,

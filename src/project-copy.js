@@ -5,6 +5,7 @@
 // using the sign-in session the app already holds for each server.
 
 const { dialog, ipcMain, session } = require('electron');
+const { notify } = require('./notify');
 
 let ctx = null;
 let busy = false;
@@ -102,11 +103,7 @@ async function copyFromWindow() {
     project = null;
   }
   if (!project || !PROJECT_ID.test(String(project.id))) {
-    dialog.showMessageBox(win, {
-      type: 'info',
-      message: 'Select a project first',
-      detail: 'Open a project, or tick exactly one project in the project list, then try again.',
-    });
+    notify({ title: 'Select a project first', text: 'Open a project, or tick exactly one project in the project list, then try again.' });
     return;
   }
   start({ id: project.id, name: String(project.name || '').slice(0, 150) });
@@ -121,11 +118,7 @@ async function start(project) {
   if (!source) return;
 
   if (!others.length) {
-    dialog.showMessageBox(win, {
-      type: 'info',
-      message: 'No other server to copy to',
-      detail: 'Add another server from the Server menu and sign in to it first.',
-    });
+    notify({ title: 'No other server to copy to', text: 'Add another server from the Server menu and sign in to it first.' });
     return;
   }
 
@@ -161,32 +154,28 @@ async function start(project) {
 
   if (result.error) {
     const notSignedIn = result.error.code === 'NOT_SIGNED_IN';
-    const { response: r } = await dialog.showMessageBox(win, {
-      type: 'error',
-      message: notSignedIn ? `You are not signed in to ${target.name}` : 'The project could not be copied',
-      detail: notSignedIn
+    notify({
+      kind: 'error',
+      title: notSignedIn ? `You are not signed in to ${target.name}` : 'The project could not be copied',
+      text: notSignedIn
         ? `Switch to ${target.name}, sign in, then come back and try again.`
         : String(result.error.message || result.error).slice(0, 500),
-      buttons: notSignedIn ? [`Switch to ${target.name}`, 'Cancel'] : ['OK'],
-      cancelId: notSignedIn ? 1 : 0,
+      actions: notSignedIn ? [`Switch to ${target.name}`] : [],
+      onAction: () => ctx.switchServer(target.url),
     });
-    if (notSignedIn && r === 0) ctx.switchServer(target.url);
     return;
   }
 
-  const { response: r } = await dialog.showMessageBox(win, {
-    type: 'info',
-    message: `Copied to ${target.name}`,
-    detail: `"${result.name}" is now a new project on ${target.name}.`,
-    buttons: [`Open on ${target.name}`, 'Stay Here'],
-    defaultId: 1,
-    cancelId: 1,
+  notify({
+    title: `Copied to ${target.name}`,
+    text: `"${result.name}" is now a new project on ${target.name}.`,
+    actions: [`Open on ${target.name}`],
+    onAction: () => {
+      ctx.switchServer(target.url);
+      const w = ctx.getMainWindow();
+      if (w) w.loadURL(`${target.url}/project/${result.projectId}`).catch(() => {});
+    },
   });
-  if (r === 0) {
-    ctx.switchServer(target.url);
-    const w = ctx.getMainWindow();
-    if (w) w.loadURL(`${target.url}/project/${result.projectId}`).catch(() => {});
-  }
 }
 
 function fetchWithSession(url, options = {}) {

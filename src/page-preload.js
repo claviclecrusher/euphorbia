@@ -39,6 +39,14 @@ contextBridge.exposeInMainWorld('euphorbia', {
     sendRef: (ref) => ipcRenderer.send('ai:ref', ref),
     onRef: (callback) => ipcRenderer.on('ai:ref', (_e, ref) => callback(ref)),
   },
+  // Notifications at the bottom right (queue in the app: notify.js).
+  notify: {
+    post: (opts) => ipcRenderer.send('notify:post', opts),
+    ready: () => ipcRenderer.send('notify:ready'),
+    dismiss: (id) => ipcRenderer.send('notify:dismiss', id),
+    action: (id, index) => ipcRenderer.send('notify:action', id, index),
+    onState: (callback) => ipcRenderer.on('notify:state', (_e, state) => callback(state)),
+  },
   split: {
     send: (channel, payload) => {
       if (SPLIT_OUT.has(channel)) ipcRenderer.send(channel, payload);

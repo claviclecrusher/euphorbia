@@ -407,7 +407,7 @@
           }
         } else if (text) {
           const res = insertNote(view, lineNo, text, author());
-          if (!res.ok) window.alert(res.error);
+          if (!res.ok) toast('error', res.error);
         }
         closeNoteBox(true);
       }
@@ -686,7 +686,7 @@
     if (keep) {
       const pl = placeProposal(view.state.doc, prop);
       if (pl.error) {
-        window.alert(`This suggestion cannot be applied: ${pl.error}`);
+        toast('error', `This suggestion cannot be applied: ${pl.error}`);
         return;
       }
       view.dispatch({ changes: { from: pl.from, to: pl.to, insert: pl.updated }, selection: { anchor: pl.from }, userEvent: 'input.candidates' });
@@ -798,8 +798,6 @@
     const counts = aiCounts();
     const total = Array.from(counts.values()).reduce((x, y) => x + y, 0);
     if (!total) return 0;
-    const verb = keep ? 'Accept' : 'Reject';
-    if (!window.confirm(`${verb} all ${total} AI edit(s) in ${counts.size} file(s)?${keep ? ' The new text is kept.' : ' The original text is kept.'}`)) return 0;
     const cur = currentReviewPath();
     const files = Array.from(counts.keys());
     const order = files.includes(cur) ? [cur, ...files.filter((f) => f !== cur)] : files;
@@ -1033,13 +1031,18 @@
   // edit block, so it can be accepted or rejected like any other edit.
 
   const aiBridge = () => window.euphorbia && window.euphorbia.ai;
+  // A notice at the bottom right (page/notify.js); a console line if missing.
+  function toast(kind, text, extra) {
+    if (window.__euphorbiaNotify) window.__euphorbiaNotify(kind, text, extra);
+    else console.warn('[euphorbia]', text, extra || '');
+  }
   let aiPrompt = null; // the open prompt box, if any
 
   function aiEdit(view) {
     if (!editable(view) || !aiBridge()) return false;
     // Bibliography files are read-only for the AI.
     if (/\.bib$/i.test(currentFileName())) {
-      window.alert('AI edits are turned off for .bib files: bibliography files are read-only for the AI.');
+      toast('info', 'AI edits are turned off for .bib files: bibliography files are read-only for the AI.');
       return true;
     }
     const { state } = view;
@@ -1146,27 +1149,7 @@
   // The Ctrl+K answer adds math in forms the project's LaTeX style does not
   // use. The edit is inserted anyway (it is a suggestion to accept or reject).
   function styleToast(warnings) {
-    const old = document.querySelector('.ol-style-toast');
-    if (old) old.remove();
-    const t = document.createElement('div');
-    t.className = 'ol-style-toast';
-    t.style.cssText = 'position:fixed;right:16px;bottom:16px;z-index:10000;max-width:420px;background:#fff8e6;color:#5c3b00;' +
-      'border:1px solid #e0b252;border-radius:8px;padding:10px 30px 10px 12px;font:12px/1.45 system-ui,sans-serif;box-shadow:0 4px 14px rgba(0,0,0,.18)';
-    const head = document.createElement('b');
-    head.textContent = 'The suggestion does not follow this project\u2019s LaTeX style:';
-    t.appendChild(head);
-    for (const w of warnings) {
-      const line = document.createElement('div');
-      line.textContent = '\u2022 ' + w;
-      t.appendChild(line);
-    }
-    const x = document.createElement('button');
-    x.textContent = '\u00d7';
-    x.style.cssText = 'position:absolute;top:4px;right:6px;border:0;background:none;font-size:16px;cursor:pointer;color:#5c3b00';
-    x.addEventListener('click', () => t.remove());
-    t.appendChild(x);
-    document.body.appendChild(t);
-    setTimeout(() => t.remove(), 15000);
+    toast('warn', '', { title: 'The suggestion does not follow this project\u2019s LaTeX style', lines: warnings });
   }
 
   function addSettingsLink(status) {
@@ -1224,11 +1207,11 @@
       if (i >= 0 && all.indexOf(original, i + 1) < 0) at = i;
     }
     if (at < 0 || overlapsAny(doc, at, at + original.length)) {
-      window.alert('The selected lines changed while the AI was working, so its answer was not inserted.');
+      toast('warn', 'The selected lines changed while the AI was working, so its answer was not inserted.');
       return;
     }
     const res = insertEdit(view, original, text, by, true);
-    if (!res.ok) window.alert(`The AI suggestion was not added: ${res.error}`);
+    if (!res.ok) toast('error', `The AI suggestion was not added: ${res.error}`);
   }
 
   // Inserts an edit block replacing `find` with `replace` in the editor's
