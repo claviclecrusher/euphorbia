@@ -798,9 +798,6 @@
     const counts = aiCounts();
     const total = Array.from(counts.values()).reduce((x, y) => x + y, 0);
     if (!total) return 0;
-    // Accept all applies at once (the new text is already what compiles);
-    // Reject all asks first, since it throws the suggestions away.
-    if (!keep && !window.confirm(`Reject all ${total} AI edit(s) in ${counts.size} file(s)? The original text is kept.`)) return 0;
     const cur = currentReviewPath();
     const files = Array.from(counts.keys());
     const order = files.includes(cur) ? [cur, ...files.filter((f) => f !== cur)] : files;
