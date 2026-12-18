@@ -17,6 +17,7 @@ contextBridge.exposeInMainWorld('euphorbia', {
     info: (purpose) => ipcRenderer.invoke('ai:info', purpose),
     select: (purpose, choiceId) => ipcRenderer.send('ai:select', purpose, choiceId),
     openSettings: () => ipcRenderer.send('ai:open-settings'),
+    openLatexStyle: (projectId, name) => ipcRenderer.send('ai:open-latex-style', projectId, name),
     chatStart: (request) => ipcRenderer.send('ai:chat-start', request),
     chatCancel: (requestId) => ipcRenderer.send('ai:chat-cancel', requestId),
     onChatEvent: (callback) => ipcRenderer.on('ai:chat-event', (_e, ev) => callback(ev)),

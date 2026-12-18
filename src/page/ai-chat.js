@@ -495,7 +495,10 @@
   const folderBtn = el('button', 'ol-chat-icon ol-chat-link', '\u{1F5C0}');
   folderBtn.title = "Open this project's AI index folder (index.md, summaries)";
   folderBtn.addEventListener('click', () => ai.openIndexFolder(projectId));
-  header.append(toggle, title, linkBtn, folderBtn, reindex, history, newChat);
+  const styleBtn = el('button', 'ol-chat-icon ol-chat-link', '\u03a3');
+  styleBtn.title = "LaTeX style for this project (how the AI writes math)";
+  styleBtn.addEventListener('click', () => ai.openLatexStyle(projectId, storeGet('project.name') || document.title.replace(/\s*-\s*(Online LaTeX Editor )?Overleaf\s*$/i, '')));
+  header.append(toggle, title, linkBtn, folderBtn, styleBtn, reindex, history, newChat);
   const linkedRow = el('div', 'ol-chat-linked');
   const linkMenu = el('div', 'ol-chat-linkmenu');
   linkMenu.hidden = true;

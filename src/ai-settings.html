@@ -41,6 +41,15 @@
   .actions .spacer { flex: 1; }
   .note { font-size: 11px; color: #6b7280; margin-top: 4px; }
   .ok { color: #098842; } .err { color: #b83a33; }
+  .lx-item { display: flex; gap: 8px; align-items: flex-start; padding: 5px 0; border-top: 1px solid #eef0f2; }
+  .lx-item:first-child { border-top: 0; }
+  .lx-label { width: 150px; flex: none; padding-top: 4px; color: #495365; font-size: 12px; }
+  .lx-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+  .lx-choice { border: 1px solid #c9ced6; background: #fff; border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+    font-family: ui-monospace, monospace; }
+  .lx-choice.follow { font-family: system-ui, sans-serif; }
+  .lx-choice.on { background: #098842; border-color: #098842; color: #fff; }
+  .lx-example { width: 100%; font-family: ui-monospace, monospace; font-size: 11px; color: #6b7280; margin-top: 2px; }
 </style>
 </head>
 <body>
@@ -142,6 +151,17 @@
     <textarea id="style" spellcheck="false" style="height:220px;margin-top:6px"></textarea>
     <div class="tools"><button type="button" id="styleReset">Reset to default</button>
       <span class="out" id="styleNote">Default rules for AI research papers: short, plain sentences; "we" and active voice; precise claims; consistent terms and notation; LaTeX reference conventions.</span></div>
+  </fieldset>
+
+  <fieldset>
+    <legend>LaTeX style — defaults for new projects</legend>
+    <div class="note" style="margin-top:0">These are <b>defaults</b>, not the style of the project you have open. A project gets a copy of
+      them the first time it is opened; after that it keeps its own style, which you change with the <b>Σ</b> button in the AI Assistant
+      panel. Changing the defaults here does not change projects already opened: use <b>Reset to AI Settings defaults</b> in a project's
+      LaTeX style window for that. <b>Follow the document</b> uses the form the project already uses most.</div>
+    <div id="lxBox" style="margin-top:6px"></div>
+    <div class="tools"><button type="button" id="lxReset">Reset to initial values</button>
+      <span class="out">Every item back to "Follow the document" (labels: always). Click Save to keep it.</span></div>
   </fieldset>
 
   <div class="note" id="enc"></div>
@@ -256,6 +276,10 @@
     document.getElementById('styleOn').checked = s.styleEnabled !== false;
     document.getElementById('style').value = s.style || '';
     window.__defaultStyle = s.defaultStyle || '';
+    lxItems = s.latexItems || [];
+    lxInitial = s.latexDefaults || {};
+    lxValues = { ...(s.latexStyle || {}) };
+    renderLatex();
     document.getElementById('embprov').value = (s.embedding && s.embedding.provider) || '';
     document.getElementById('embmodel').value = (s.embedding && s.embedding.model) || '';
     document.getElementById('enc').textContent = s.encrypted ? 'Keys are encrypted with the system keychain.'
@@ -274,6 +298,7 @@
       embedding: { provider: document.getElementById('embprov').value, model: document.getElementById('embmodel').value },
       styleEnabled: document.getElementById('styleOn').checked,
       style: document.getElementById('style').value,
+      latexStyle: { ...lxValues },
     };
     for (const p of P) {
       f[p] = { models: el(p, 'models').value, key: el(p, 'key').value, clearKey: clear[p] };
@@ -315,6 +340,41 @@
   document.getElementById('styleReset').addEventListener('click', () => {
     document.getElementById('style').value = window.__defaultStyle || '';
   });
+  // LaTeX style defaults: one row per item, one button per choice.
+  let lxItems = [];
+  let lxValues = {};
+  let lxInitial = {};
+  function renderLatex() {
+    const box = document.getElementById('lxBox');
+    box.textContent = '';
+    for (const it of lxItems) {
+      const row = document.createElement('div');
+      row.className = 'lx-item';
+      const label = document.createElement('div');
+      label.className = 'lx-label';
+      label.textContent = it.label;
+      const wrap = document.createElement('div');
+      wrap.className = 'lx-choices';
+      const ex = document.createElement('div');
+      ex.className = 'lx-example';
+      const opts = [...(it.follow ? [{ id: 'follow', label: 'Follow the document', example: 'the form the project uses most', follow: true }] : []), ...it.choices];
+      for (const c of opts) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lx-choice' + (c.follow ? ' follow' : '') + (lxValues[it.id] === c.id ? ' on' : '');
+        b.textContent = c.label;
+        b.title = c.example;
+        b.addEventListener('click', () => { lxValues[it.id] = c.id; renderLatex(); });
+        wrap.appendChild(b);
+        if (lxValues[it.id] === c.id) ex.textContent = c.example;
+      }
+      wrap.appendChild(ex);
+      row.append(label, wrap);
+      box.appendChild(row);
+    }
+  }
+  document.getElementById('lxReset').addEventListener('click', () => { lxValues = { ...lxInitial }; renderLatex(); });
+
   window.aiSettings.get().then(show);
 </script>
 </body>

@@ -55,10 +55,11 @@ Paragraphs
 
 LaTeX conventions
 - Non-breaking space before references and citations: Figure~\\ref{...}, Table~\\ref{...},
-  Section~\\ref{...}, Eq.~\\eqref{...} (or the document's \\cref/\\Cref if it uses them),
-  "prior work~\\cite{...}".
+  Section~\\ref{...} (or the document's \\cref/\\Cref if it uses them), "prior work~\\cite{...}".
+  How equations are referenced is set in the project's LaTeX style.
 - Capitalize Figure, Table, Section, Appendix when followed by a number.
-- Math in $...$; do not write variables as plain text. Use \\emph sparingly for emphasis,
+- Write variables and symbols in math mode, not as plain text (which math forms to use is set
+  in the project's LaTeX style). Use \\emph sparingly for emphasis,
   not \\textbf in running text.
 - Do not use citations as nouns ("[3] shows"); write "prior work~\\cite{...} shows", or use
   \\citet{...} if the document already does. Never write author names that do not already

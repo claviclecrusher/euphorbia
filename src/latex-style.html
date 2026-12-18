@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; style-src 'unsafe-inline'; script-src 'unsafe-inline'">
+<title>LaTeX Style for This Project</title>
+<style>
+  body { font-family: system-ui, "Segoe UI", sans-serif; margin: 0; padding: 20px 24px; background: #f4f5f6; color: #1b222c; font-size: 13px; }
+  h1 { font-size: 18px; margin: 0 0 4px; }
+  p.lead { color: #495365; margin: 0 0 12px; line-height: 1.5; }
+  .box { border: 1px solid #d5d9df; border-radius: 8px; background: #fff; padding: 6px 14px; }
+  .lx-item { display: flex; gap: 8px; align-items: flex-start; padding: 7px 0; border-top: 1px solid #eef0f2; }
+  .lx-item:first-child { border-top: 0; }
+  .lx-label { width: 150px; flex: none; padding-top: 4px; color: #495365; font-size: 12px; }
+  .lx-choices { display: flex; flex-wrap: wrap; gap: 4px; }
+  .lx-choice { border: 1px solid #c9ced6; background: #fff; border-radius: 14px; padding: 3px 10px; font-size: 12px; cursor: pointer;
+    font-family: ui-monospace, monospace; }
+  .lx-choice.follow { font-family: system-ui, sans-serif; }
+  .lx-choice.on { background: #098842; border-color: #098842; color: #fff; }
+  .lx-example { width: 100%; font-family: ui-monospace, monospace; font-size: 11px; color: #6b7280; margin-top: 2px; }
+  .lx-diff { width: 100%; font-size: 11px; color: #a15c00; }
+  .actions { display: flex; gap: 8px; margin-top: 12px; align-items: center; }
+  .actions .spacer { flex: 1; }
+  button.act { padding: 6px 13px; font-size: 12px; border: 0; border-radius: 16px; cursor: pointer; background: #e4e7eb; color: #1b222c; }
+  #msg { font-size: 12px; color: #098842; }
+</style>
+</head>
+<body>
+  <h1>LaTeX style for this project</h1>
+  <p class="lead" id="lead">How the AI writes math in this project (Ctrl+K and chat edits). Changes are saved at once and apply to
+    this project only. The defaults for new projects are in AI Settings.</p>
+  <div class="box" id="box"></div>
+  <div class="actions">
+    <button class="act" type="button" id="reset">Reset to AI Settings defaults</button>
+    <span id="msg"></span>
+    <span class="spacer"></span>
+    <button class="act" type="button" id="close">Close</button>
+  </div>
+<script>
+  const api = window.aiSettings.latexStyle;
+  let view = null;
+
+  function labelOf(item, id) {
+    if (id === 'follow') return 'Follow the document';
+    const c = item.choices.find((x) => x.id === id);
+    return c ? c.label : id;
+  }
+
+  function render() {
+    const box = document.getElementById('box');
+    box.textContent = '';
+    if (view.name) document.getElementById('lead').firstChild.textContent = `How the AI writes math in "${view.name}" (Ctrl+K and chat edits). `;
+    for (const it of view.items) {
+      const value = view.values[it.id];
+      const row = document.createElement('div');
+      row.className = 'lx-item';
+      const label = document.createElement('div');
+      label.className = 'lx-label';
+      label.textContent = it.label;
+      const wrap = document.createElement('div');
+      wrap.className = 'lx-choices';
+      const ex = document.createElement('div');
+      ex.className = 'lx-example';
+      const found = view.detected && view.detected[it.id];
+      const follow = { id: 'follow', label: 'Follow the document', follow: true,
+        example: !view.detected ? 'the form the project uses most (the project has not been read yet)'
+          : found ? `now: ${labelOf(it, found)} (the form this project uses most)` : 'now: no rule (the project uses none of these forms yet)' };
+      for (const c of [...(it.follow ? [follow] : []), ...it.choices]) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'lx-choice' + (c.follow ? ' follow' : '') + (value === c.id ? ' on' : '');
+        b.textContent = c.label;
+        b.title = c.example;
+        b.addEventListener('click', async () => {
+          view = await api.save({ ...view.values, [it.id]: c.id });
+          flash('Saved.');
+          render();
+        });
+        wrap.appendChild(b);
+        if (value === c.id) ex.textContent = c.example;
+      }
+      wrap.appendChild(ex);
+      if (view.defaults[it.id] !== value) {
+        const d = document.createElement('div');
+        d.className = 'lx-diff';
+        d.textContent = `Differs from the AI Settings default (${labelOf(it, view.defaults[it.id])}).`;
+        wrap.appendChild(d);
+      }
+      row.append(label, wrap);
+      box.appendChild(row);
+    }
+  }
+
+  let timer = null;
+  function flash(text) {
+    const m = document.getElementById('msg');
+    m.textContent = text;
+    clearTimeout(timer);
+    timer = setTimeout(() => { m.textContent = ''; }, 1500);
+  }
+
+  document.getElementById('reset').addEventListener('click', async () => {
+    if (!confirm('Replace this project\u2019s LaTeX style with the defaults from AI Settings?')) return;
+    view = await api.reset();
+    flash('Reset to the AI Settings defaults.');
+    render();
+  });
+  document.getElementById('close').addEventListener('click', () => api.close());
+  api.get().then((v) => { view = v; if (view) render(); });
+</script>
+</body>
+</html>
